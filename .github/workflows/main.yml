@@ -1,0 +1,84 @@
+name: Sync and Deploy
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    name: Pull upstream, build listing, deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Clone upstream (only dists and pool)
+        run: |
+          git clone --depth=1 https://github.com/termux-user-repository/dists.git /tmp/latest
+          mkdir -p public/tur
+          mv /tmp/latest/dists /tmp/latest/pool public/tur/
+
+      - name: Generate index
+        uses: acmsz/tur-mirror@directory-listing
+        with:
+          FOLDER: public
+
+      - name: Install html-minifier
+        run: npm install -g html-minifier-terser
+
+      - name: Keep only HTML under tur/ in artifact
+        run: |
+          rm -rf dist
+          mkdir -p dist
+          cd public && find ./tur -name '*.html' -exec cp --parents {} ../dist/ \;
+
+      - name: Minify HTML content
+        run: |
+          find dist/tur -type f -exec html-minifier-terser \
+            --collapse-boolean-attributes \
+            --collapse-inline-tag-whitespace \
+            --collapse-whitespace \
+            --decode-entities \
+            --minify-css true \
+            --minify-js true \
+            --remove-attribute-quotes \
+            --remove-comments \
+            --remove-empty-attributes \
+            --remove-optional-tags \
+            --remove-redundant-attributes \
+            --remove-script-type-attributes \
+            --remove-style-link-type-attributes \
+            --remove-tag-whitespace \
+            --sort-attributes \
+            --sort-class-name \
+            --use-short-doctype \
+            --passes 2 \
+            -o {} {} \;
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/tur
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      # shortcut: 清理旧运行记录,保留 1 天;不需要时可删掉这一步
+      - name: Delete workflow runs
+        uses: GitRML/delete-workflow-runs@main
+        continue-on-error: true
+        with:
+          retain_days: '1'
+          keep_minimum_runs: '0'
