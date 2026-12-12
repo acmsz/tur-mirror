@@ -67,13 +67,13 @@ jobs:
             -o {} {} \;
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist/tur
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       # shortcut: 清理旧运行记录,保留 1 天;不需要时可删掉这一步
       - name: Delete workflow runs
